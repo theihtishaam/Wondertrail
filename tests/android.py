@@ -26,7 +26,9 @@ def find(text,click=False):
         items=nodes()
         for n in items:
             label=n.get("text","")+" "+n.get("content-desc","")
-            if text.lower() not in label.lower():continue
+            if text=="INPUT":
+                if n.get("class")!="android.widget.EditText":continue
+            elif text.lower() not in label.lower():continue
             x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds")))
             if x1==x2 or y1==y2:continue
             if click:
@@ -41,12 +43,12 @@ def find(text,click=False):
 try:
     assert shell("settings","get","global","airplane_mode_on")=="1"
     launch()
-    find("Play without a profile")
-    find("Age in years",True)
+    find("How old are you")
+    find("INPUT",True)
     shell("input","text","7")
     shell("input","keyevent","66")
     time.sleep(1)
-    find("Enter a nickname",True)
+    find("INPUT",True)
     shell("input","text","Maple")
     shell("input","keyevent","66")
     time.sleep(1)

@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   android:
     runs-on: ubuntu-24.04
@@ -22,21 +23,29 @@ jobs:
         with:
           packages: 'platform-tools'
           log-accepted-android-sdk-licenses: false
-      - name: Verify and sign preview
-        run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
-          bash mobile/android/build.sh
-      - uses: actions/upload-artifact@v6
+      - uses: actions/download-artifact@v7
         with:
+          github-token: ${{ github.token }}
+          run-id: 52556057857
           name: preview-apk
-          path: build/Wondertrail-Android.apk
+          path: build
+      - run: unzip -p build/Wondertrail-Android.apk assets/index.html | cmp - dist/Wondertrail.html
       - name: Configure emulator
         run: |
           sudo chown "$(id -un)" /dev/kvm
           image="system-images;android-34;google_apis;x86_64"
           sdkmanager emulator "$image"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd --name Trail --package "$image" --device pixel_6
-          cat >> "$HOME/.android/avd/Trail.avd/config.ini" <<EOF
+          avdmanager list avd
+          ini=$(find "$HOME" -type f -name Trail.ini -print -quit)
+          test -n "$ini"
+          export ANDROID_AVD_HOME="$(dirname "$ini")"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          dir=$(sed -n 's/^path=//p' "$ini")
+          test -d "$dir"
+          cat >> "$dir/config.ini" <<EOF
           hw.keyboard=yes
           hw.ramSize=3072
           hw.cpu.ncore=2
@@ -47,6 +56,32 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -list-avds
       - name: Start emulator
         run: |
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep '^Trail
+          "$ANDROID_HOME/emulator/emulator" -avd Trail -no-window -no-audio -no-boot-anim -no-snapshot -gpu software -no-metrics >build/emulator.log 2>&1 &
+          pid=$!
+          trap 'tail -30 build/emulator.log' EXIT
+          for i in $(seq 1 60); do
+            kill -0 $pid
+            if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 3
+          done
+          timeout 8 adb shell getprop sys.boot_completed | grep -q 1
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell cmd connectivity airplane-mode enable
+          adb shell settings put secure show_ime_with_hard_keyboard 0
+          adb install build/Wondertrail-Android.apk
+          adb shell dumpsys webviewupdate | head -18
+      - name: Test the installed app without networking
+        run: python3 tests/android.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: emulator-views
+          path: build/*.png
+
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd Trail -no-window -no-audio -no-boot-anim -no-snapshot -gpu software -no-metrics >build/emulator.log 2>&1 &
           pid=$!
