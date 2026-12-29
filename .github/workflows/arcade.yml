@@ -1,8 +1,5 @@
 name: Check Wondertrail offline games
 on:
-  push:
-    branches: [verify-4.2]
-    paths: [dist/**, mobile/android/**, tests/arcade.cjs, tests/android.py]
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,58 +24,3 @@ jobs:
         with:
           name: arcade-screens
           path: build/screens
-  android:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools'
-          log-accepted-android-sdk-licenses: false
-      - name: Compile and verify preview
-        run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
-          bash mobile/android/build.sh
-      - name: Start a disposable Android device
-        run: |
-          test -c /dev/kvm
-          sudo chown "$(id -un)" /dev/kvm
-          image="system-images;android-35;google_apis;x86_64"
-          sdkmanager emulator "$image"
-          echo no | avdmanager create avd --name Trail --package "$image" --device pixel_6
-          adb start-server
-          "$ANDROID_HOME/emulator/emulator" -avd Trail -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-metrics >build/emulator.log 2>&1 &
-          for i in $(seq 1 120); do
-            if timeout 8 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
-            sleep 3
-          done
-          adb shell getprop sys.boot_completed | grep -q 1 || { tail -50 build/emulator.log; exit 1; }
-          adb shell input keyevent 82
-          adb shell cmd connectivity airplane-mode enable
-          adb install build/Wondertrail-Android.apk
-          adb shell am start -W org.wondertrail.learn.arcade/.WonderActivity
-          sleep 6
-          adb shell uiautomator dump /sdcard/view.xml
-          adb exec-out cat /sdcard/view.xml >build/ui.xml
-          adb exec-out screencap -p >build/Android.png
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-          root=ET.parse('build/ui.xml')
-          print([n.get('text') or n.get('content-desc') for n in root.iter('node') if n.get('text') or n.get('content-desc')][:40])
-          PY
-          grep -q 'Play without a profile' build/ui.xml || { adb logcat -d -s AndroidRuntime:E chromium:E | tail -40; exit 1; }
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: verified-android
-          path: |
-            build/Wondertrail-Android.apk
-            build/Android.png
-            build/ui.xml

@@ -1,0 +1,73 @@
+name: Test Android offline storage
+on:
+  push:
+    branches: [verify-4.2]
+    paths: [tests/android.py, .github/workflows/device.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: false
+      - name: Verify and sign preview
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          bash mobile/android/build.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: preview-apk
+          path: build/Wondertrail-Android.apk
+      - name: Configure emulator
+        run: |
+          sudo chown "$(id -un)" /dev/kvm
+          image="system-images;android-34;google_apis;x86_64"
+          sdkmanager emulator "$image"
+          echo no | avdmanager create avd --name Trail --package "$image" --device pixel_6
+          cat >> "$HOME/.android/avd/Trail.avd/config.ini" <<EOF
+          hw.keyboard=yes
+          hw.ramSize=3072
+          hw.cpu.ncore=2
+          hw.lcd.width=1080
+          hw.lcd.height=2400
+          hw.lcd.density=420
+          EOF
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+      - name: Start emulator
+        run: |
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd Trail -no-window -no-audio -no-boot-anim -no-snapshot -gpu software -no-metrics >build/emulator.log 2>&1 &
+          pid=$!
+          trap 'tail -60 build/emulator.log' EXIT
+          for i in $(seq 1 60); do
+            kill -0 $pid
+            if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 3
+          done
+          timeout 8 adb shell getprop sys.boot_completed | grep -q 1
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell cmd connectivity airplane-mode enable
+          adb install build/Wondertrail-Android.apk
+          adb shell dumpsys webviewupdate | head -18
+      - name: Test the installed app without networking
+        run: python3 tests/android.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: emulator-views
+          path: build/*.png
