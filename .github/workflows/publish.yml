@@ -1,0 +1,79 @@
+name: Publish the verified 4.2 preview
+on:
+  push:
+    branches: [verify-4.2]
+    paths: [.github/workflows/publish.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 821936a7283fb247176ce246ce4f423d02549090
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52556057857
+          name: preview-apk
+          path: assets
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Compare published source with tested game
+        run: |
+          set -euo pipefail
+          echo '0462f4296921411f10eec6ffac72647f760ce825c90708a736c40d670a6f5fc5  assets/Wondertrail-Android.apk' | sha256sum --check
+          node build.cjs
+          git diff --exit-code --stat dist/ mobile/ios/Wondertrail.html
+          unzip -p assets/Wondertrail-Android.apk assets/index.html | cmp - dist/Wondertrail.html
+          cp dist/Wondertrail.html assets/
+          (cd web && zip -q -r ../assets/Wondertrail-Web.zip .)
+          (cd mobile && zip -q -r ../assets/Wondertrail-iOS.zip ios)
+          cp docs/Release.md notes.md
+          (cd assets && sha256sum Wondertrail* | tee SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: downloads
+          path: |
+            assets
+            notes.md
+  publish:
+    permissions:
+      actions: read
+      contents: write
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: downloads
+      - name: Publish versioned binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "821936a7283fb247176ce246ce4f423d02549090"
+          if gh release view v4.2.0 >/dev/null 2>&1; then
+            echo "Checking existing version without changing its files"
+          else
+            gh release create v4.2.0 --target 821936a7283fb247176ce246ce4f423d02549090 --title 'Wondertrail 4.2 · Kids’ arcade' --notes-file notes.md assets/*
+          fi
+      - name: Download anonymously and compare checksums
+        run: |
+          set -euo pipefail
+          mkdir verify
+          cd verify
+          for f in Wondertrail-Android.apk Wondertrail.html Wondertrail-Web.zip Wondertrail-iOS.zip SHA256SUMS.txt; do
+            curl -fsSL --retry 6 --retry-all-errors -o "$f" "https://github.com/theihtishaam/Wondertrail/releases/download/v4.2.0/$f"
+            cmp "$f" "../assets/$f"
+          done
+          sha256sum --check SHA256SUMS.txt
+          unzip -p Wondertrail-Android.apk assets/index.html | cmp - Wondertrail.html
+          echo 'Verified all five public assets anonymously.'
