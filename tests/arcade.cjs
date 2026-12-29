@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url')
 const {resolve}=require('node:path')
 const fs=require('node:fs')
 ;(async()=>{
- const browser=await chromium.launch()
+ const browser=await chromium.launch({executablePath:process.env.WT_CHROME||undefined})
  try{
   const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
   const page=await ctx.newPage(),errors=[]
