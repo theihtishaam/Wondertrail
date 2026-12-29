@@ -1,0 +1,44 @@
+name: Refresh 4.2 screenshots
+on:
+  push:
+    branches: [verify-4.2]
+    paths: ['tests/gallery.cjs']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts
+      - run: sudo apt-get update -qq && sudo apt-get install -y fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
+      - run: node tests/gallery.cjs
+        env:
+          WT_CHROME: /usr/bin/google-chrome
+      - uses: actions/upload-artifact@v6
+        with:
+          name: screenshots
+          path: docs/
+  publish:
+    permissions:
+      contents: write
+    needs: capture
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: screenshots
+          path: docs
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/screens docs/Gallery.md
+          git commit -m 'Illustrate all 78 games with real browser captures'
+          git push origin HEAD:verify-4.2
