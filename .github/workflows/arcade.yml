@@ -36,7 +36,8 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
       - name: Compile and verify preview
         run: |
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
@@ -44,14 +45,14 @@ jobs:
       - name: Start a disposable Android device
         run: |
           test -c /dev/kvm
-          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+          sudo chown "$(id -un)" /dev/kvm
           image="system-images;android-35;google_apis;x86_64"
           sdkmanager emulator "$image"
           echo no | avdmanager create avd --name Trail --package "$image" --device pixel_6
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd Trail -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-metrics >build/emulator.log 2>&1 &
           for i in $(seq 1 120); do
-            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            if timeout 8 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
             sleep 3
           done
           adb shell getprop sys.boot_completed | grep -q 1 || { tail -50 build/emulator.log; exit 1; }
