@@ -2,7 +2,7 @@ name: Check Wondertrail offline games
 on:
   push:
     branches: [verify-4.2]
-    paths: [dist/**, mobile/**, tests/arcade.cjs, tests/android.py]
+    paths: [dist/**, mobile/android/**, tests/arcade.cjs, tests/android.py]
   workflow_dispatch:
 permissions:
   contents: read

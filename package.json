@@ -1,1 +1,14 @@
-{"name":"wondertrail","version":"4.2.0","private":true,"scripts":{"test":"node tests/arcade.cjs"},"devDependencies":{"playwright":"1.56.1"}}
+{
+  "name": "wondertrail",
+  "version": "4.2.0",
+  "private": true,
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "node tests/arcade.cjs && node tests/persistence.cjs",
+    "gallery": "node tests/gallery.cjs",
+    "android": "node build.cjs && bash mobile/android/build.sh"
+  },
+  "devDependencies": {
+    "playwright": "1.56.1"
+  }
+}

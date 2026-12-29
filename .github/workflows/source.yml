@@ -1,0 +1,40 @@
+name: Check game source and iOS build
+on:
+  push:
+    branches: [verify-4.2]
+    paths: [src/**, tests/persistence.cjs, .github/workflows/source.yml, build.cjs, mobile/ios/**]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: |
+          npm install --ignore-scripts
+          npm run build
+          git diff --exit-code --stat dist/ mobile/ios/Wondertrail.html
+          npm test
+        env:
+          WT_CHROME: /usr/bin/google-chrome
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build without signing
+        working-directory: mobile/ios
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+          xcodebuild -quiet -project Wondertrail.xcodeproj -scheme Wondertrail -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/wt-ios" CODE_SIGNING_ALLOWED=NO build
+          cmp "$RUNNER_TEMP/wt-ios/Build/Products/Debug-iphonesimulator/Wondertrail.app/Wondertrail.html" Wondertrail.html
