@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.wondertrail.learn.arcade" android:versionCode="40200" android:versionName="4.2.0">
+ <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
+ <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+ <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+ <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+ <application android:label="Wondertrail Arcade" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:icon="@drawable/fox" android:usesCleartextTraffic="false" android:allowBackup="false" android:fullBackupContent="false" android:supportsRtl="true">
+  <activity android:name=".WonderActivity" android:exported="true" android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode" android:windowSoftInputMode="adjustResize">
+   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+  </activity>
+ </application>
+</manifest>
